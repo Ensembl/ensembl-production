@@ -90,7 +90,7 @@ process GenomeInfo {
     script :
     def metadata_db_uri_param        =  metadata_db_uri ?                  "--metadata_db_uri $metadata_db_uri" : ''
     def genome_uuid_param            =  genome_uuid.size() > 0 ?           "--genome_uuid ${genome_uuid.join(" ")}" : ''
-    def dataset_uuid_param           =  dataset_uuid.size() > 0 ?          "--dataset_uuid ${genome_uuid.join(" ")}" : ''
+    def dataset_uuid_param           =  dataset_uuid.size() > 0 ?          "--dataset_uuid ${dataset_uuid.join(" ")}" : ''
     def organism_group_type_param    =  organism_group_type.size() > 0 ?   "--organism_group_type ${organism_group_type.join(" ")}" : ''
     def division_param               =  division.size() > 0 ?              "--division ${division.join(" ")}" : ''
     def dataset_type_param           =  dataset_type ?                     "--dataset_type $dataset_type" : ''
@@ -100,7 +100,7 @@ process GenomeInfo {
     def update_dataset_status_param  =  update_dataset_status ?            "--update_dataset_status $update_dataset_status" : ''
     def batch_size_param             =  batch_size > 0 ?                   "--batch_size $batch_size" : '--batch_size 0'
     def page_param                   =  page ?                             "--page $page" : ''
-    def columns_param                =  columns.size() > 0 ?               "--columns ${columns.join(" ")}" : ''
+    def columns_param                =  columns.size() > 0 ?               "--columns ${columns.join(",")}" : ''
     def output_json_param            =  output_json ?                      "--output $output_json" : '--output genome_info.json'
 
     """

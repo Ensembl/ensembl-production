@@ -36,8 +36,9 @@ class HiveGenomeFactory(eHive.BaseRunnable):
         if not self.param_is_defined('batch_size'):
             self.param('batch_size', 0)
         
-        if not self.param_is_defined('release_id'):
-            self.param('release_id', 0)
+        release_id = self.param('release_id') if self.param_is_defined('release_id') else None
+        if not isinstance(release_id, list):
+            self.param('release_id', [release_id] if release_id else [])
         
         if self.param('species') is None or not isinstance(self.param('species'), list):
             self.param('species', [])

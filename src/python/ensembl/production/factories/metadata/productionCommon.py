@@ -14,8 +14,8 @@ from enum import Enum
 import logging
 from sqlalchemy import select, or_
 from typing import List, Optional, Union
-from pydantic import BaseModel, root_validator, validator, constr, AnyUrl, DirectoryPath
-from ensembl.database.dbconnection import DBConnection
+from pydantic.v1 import BaseModel, root_validator, validator, constr, AnyUrl, DirectoryPath
+from ensembl.utils.database import DBConnection
 from collections import defaultdict
 from ensembl.core.models import Meta
 from ensembl.production.factories.metadata.model import Genome, GenomeDatabase, Organism, DataRelease, Division, Assembly
@@ -123,7 +123,7 @@ class BaseFactory:
     def base_query(columns=None):
         if columns is None:
             columns = ['*']
-        meta_query = select(columns=columns).select_from(GenomeDatabase) \
+        meta_query = select(*columns).select_from(GenomeDatabase) \
             .join(Genome).join(Assembly).join(Organism).join(DataRelease).join(Division)
         return meta_query
 
@@ -301,12 +301,12 @@ class Datafiles(SpeciesFactory):
             # get species id to support collection dbs
             species_query = select(Meta.species_id).filter(Meta.meta_value == species).filter(
                 Meta.meta_key == 'species.production_name')
-            species_id = dict(session.execute(species_query).one())['species_id']
+            species_id = session.execute(species_query).scalar_one()
 
             core_query = select(Meta.meta_key, Meta.meta_value).filter(Meta.meta_key.in_(meta_keys)).filter(
                 Meta.species_id == species_id)
 
-            result = dict(session.execute(core_query).all())
+            result = {key: value for key, value in session.execute(core_query)}
 
             return result
 
@@ -436,7 +436,7 @@ class Datafiles(SpeciesFactory):
             coredb_srv = self.coredb_srv if coredb_srv is None else coredb_srv
             # fetch all species form speciesfactory coreflow
             for dataflow in self.core_flow(**kwargs):
-                dataflow_info = dict(dataflow)
+                dataflow_info = dataflow._mapping
                 logger.debug(f"Processing Species: {dataflow_info}")
                 species_datafile = self.get_species_datafiles(species=dataflow_info['species'],
                                                               dbname=dataflow_info['dbname'],
@@ -470,8 +470,7 @@ def get_all_species_by_division(ens_version: int, eg_version: int, metadata_uri:
 
         # prepare species info {'EnsemblVertebrates: []'}
         species_info = {d: [] for d in division}
-        for result in session.execute(meta_query):
-            info = dict(result)
+        for info in session.execute(meta_query).mappings():
             species_info[info['name_1']].append(info['name'])
 
         return species_info

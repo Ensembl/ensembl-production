@@ -1,0 +1,54 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "ensembl-production"
+description = "Ensembl production tools and utilities"
+requires-python = ">=3.12"
+license = "Apache-2.0"
+dynamic = ["version"]
+dependencies = [
+    "ensembl-metadata-api @ git+https://github.com/Ensembl/ensembl-metadata-api.git@main",
+    "ensembl-py>=2.1",
+    "ensembl-utils>=0.5",
+    "mysqlclient",
+    "pydantic>=2",
+    "requests",
+    "sqlalchemy>=2",
+    "sqlalchemy-utils",
+    "wget",
+]
+
+[project.optional-dependencies]
+hive = [
+    "ensembl-hive @ git+https://github.com/Ensembl/ensembl-hive.git@version/2.7.0",
+    "watchdog",
+]
+dbcopy = [
+    "ensembl-production[hive]",
+    "ensembl-prodinf-core @ git+https://github.com/Ensembl/ensembl-prodinf-core.git",
+]
+graphql = ["graphene>=3", "graphene-sqlalchemy>=3.0.0rc2"]
+nextflow = ["ijson", "mysql-connector-python", "pyyaml"]
+spark = ["biopython", "pyspark>=3.5"]
+test = ["pytest"]
+
+[project.scripts]
+ensprod-dc-parser = "scripts.dcparse:main"
+ensprod-dc-stat = "scripts.dcstat:main"
+ensprod-meta-species = "scripts.meta_hive_species:main"
+ensprod-check-ftp = "scripts.checkftpfiles:main"
+
+[tool.setuptools.packages.find]
+where = ["src/python"]
+include = ["ensembl.*", "scripts"]
+
+[tool.setuptools.package-data]
+"ensembl.production.xrefs" = ["config/*.ini", "config/*.json"]
+
+[tool.setuptools.dynamic]
+version = { file = ["VERSION"] }
+
+[tool.pytest.ini_options]
+testpaths = ["src/python/test"]

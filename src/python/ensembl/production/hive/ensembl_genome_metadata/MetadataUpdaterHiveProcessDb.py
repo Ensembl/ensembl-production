@@ -10,55 +10,55 @@
 #  See the License for the specific language governing permissions and
 #  limitations under the License.
 
-from pathlib import Path
-import re
 import json
-from ensembl.production.hive.BaseProdRunnable import BaseProdRunnable
+import os
+
 from eHive import ParamException
-from sqlalchemy.engine.url import make_url
+from sqlalchemy.engine import make_url
+
+from ensembl.production.hive.BaseProdRunnable import BaseProdRunnable
 
 
 class MetadataUpdaterHiveProcessDb(BaseProdRunnable):
     def fetch_input(self):
         try:
-            payload = json.loads(self.param_required("payload"))
+            handover = json.loads(self.param_required("payload"))["input"]
+        except (json.JSONDecodeError, KeyError, TypeError):
+            raise ParamException("Expected a JSON handover payload with an input object") from None
+        if not isinstance(handover, dict):
+            raise ParamException("Expected a JSON handover payload with an input object")
 
-            self.param("comment", payload["input"].get("comment", None))
-            self.param("database_uri", payload["input"].get("database_uri", None))
-            self.param_required("database_uri")
-            self.param("email", payload["input"].get("email", None))
-            self.param("genome_metadata_uri", payload["input"].get("metadata_uri", None))
-            self.param_required("genome_metadata_uri")
-            self.param("source", payload["input"].get("source", None))
-            self.param("timestamp", payload["input"].get("timestamp", None))
-            self.param_required("taxonomy_uri")
+        for name in ("comment", "database_uri", "email", "release", "source", "taxonomy_uri", "timestamp"):
+            if name in handover:
+                self.param(name, handover[name])
 
-        except json.JSONDecodeError as e:
-            raise ParamException(e)
+        if not self.param_is_defined("genome_metadata_uri"):
+            if "metadata_uri" in handover:
+                self.param("genome_metadata_uri", handover["metadata_uri"])
+            elif self.param_is_defined("metadata_uri"):
+                self.param("genome_metadata_uri", self.param("metadata_uri"))
 
     def run(self):
-        db_url = make_url(self.param("database_uri"))
+        database_uri = self.param_required("database_uri")
+        database_name = make_url(database_uri).database
+        if not database_name or "_core_" not in database_name:
+            raise ParamException("Metadata handover requires an Ensembl core database")
+
+        taxonomy_uri = (
+            self.param("taxonomy_uri")
+            if self.param_is_defined("taxonomy_uri")
+            else os.environ.get("DEFAULT_TAXONOMY_URL")
+        )
+        if not taxonomy_uri:
+            raise ParamException("Configure taxonomy_uri or DEFAULT_TAXONOMY_URL for core metadata handover")
+
         output = {
-            "database_uri": self.param("database_uri"),
-            "genome_metadata_uri": self.param("genome_metadata_uri"),
-            "taxonomy_uri": self.param("taxonomy_uri"),
+            "database_uri": database_uri,
+            "genome_metadata_uri": self.param_required("genome_metadata_uri"),
+            "taxonomy_uri": taxonomy_uri,
         }
-        if '_compara_' in db_url.database:
-            self.dataflow(output, 4)
-        elif '_core_' in db_url.database:
-            self.dataflow(output, 3)
-        elif '_otherfeatures_' in db_url.database:
-            self.dataflow(output, 7)
-        elif '_rnaseq_' in db_url.database:
-            self.dataflow(output, 8)
-        elif '_cdna_' in db_url.database:
-            self.dataflow(output, 9)
-        # Dealing with other versionned databases like mart, ontology,...
-        elif re.match('^\w+_?\d*_\d+$', db_url.database):
-            self.dataflow(output, 10)
-        elif re.match(
-                '^ensembl_accounts|ensembl_archive|ensembl_autocomplete|ensembl_production|ensembl_stable_ids|ncbi_taxonomy|ontology|website',
-                db_url.database):
-            self.dataflow(output, 10)
-        else:
-            raise Exception("Can't find data_type for database " + db_url.database)
+        if self.param_is_defined("email"):
+            output["email"] = self.param("email")
+        if self.param_is_defined("release"):
+            output["release"] = self.param("release")
+        self.dataflow(output, 3)

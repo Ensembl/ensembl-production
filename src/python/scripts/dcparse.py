@@ -14,7 +14,7 @@
 
 
 # Requirements:
-#   Python 3.7+
+#   Python 3.12+
 # Usage example:
 #   python dcparse.py parser_type /path/to/dc_dir -o failed_dc.json
 # Print help:

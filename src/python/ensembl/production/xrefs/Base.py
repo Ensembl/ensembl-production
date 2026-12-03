@@ -45,8 +45,7 @@ from ensembl.xrefs.xref_source_db_model import Base as XrefSourceDB, Source as S
 
 from ensembl.xrefs.xref_update_db_model import Base as XrefUpdateDB, Source as SourceUORM, SourceURL as SourceURLORM, Xref as XrefUORM, \
   PrimaryXref as PrimaryXrefORM, DependentXref as DependentXrefUORM, GeneDirectXref as GeneDirectXrefORM, TranscriptDirectXref as TranscriptDirectXrefORM, \
-  TranslationDirectXref as TranslationDirectXrefORM, Synonym as SynonymORM, Pairs as PairsORM, Species as SpeciesORM, \
-  SourceMappingMethod as SourceMappingMethodORM, MappingJobs as MappingJobsORM, Mapping as MappingORM
+  TranslationDirectXref as TranslationDirectXrefORM, Synonym as SynonymORM, Pairs as PairsORM, Species as SpeciesORM
 
 from ensembl.core.models import Meta as MetaCORM, Gene as GeneORM, Transcript as TranscriptORM, Analysis as AnalysisORM, \
   ExonTranscript as ExonTranscriptORM, SupportingFeature as SupportingFeatureORM, DnaAlignFeature as DnaAlignFeatureORM, \
@@ -384,8 +383,7 @@ class Base(Params):
     if not os.path.exists(checksum_dir): os.makedirs(checksum_dir, exist_ok = True)
 
     # Connect to db
-    url = url + "?local_infile=1"
-    db_engine = self.get_db_engine(url)
+    db_engine = self.get_db_engine(make_url(url).update_query_dict({"local_infile": "1"}))
     with db_engine.connect() as dbi:
       counter = 1
       source_id = 1
@@ -399,7 +397,7 @@ class Base(Params):
           if re.search("checksum", file): continue
 
           input_file = os.path.join(checksum_dir, file)
-          match = re.search(r"\/([A-Za-z]*)-.*$", input_file)
+          match = re.match(r"([A-Za-z]+)-", file)
           source_name = match.group(1)
           source_id = self.get_source_id_from_name(dbi, source_name)
 

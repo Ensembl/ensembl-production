@@ -10,8 +10,6 @@
 #  See the License for the specific language governing permissions and
 #  limitations under the License.
 
-
-import json
 from ensembl.production.hive.BaseProdRunnable import BaseProdRunnable
 from ensembl.production.metadata.updater.core import CoreMetaUpdater
 
@@ -19,15 +17,17 @@ from ensembl.production.metadata.updater.core import CoreMetaUpdater
 class MetadataUpdaterHiveCore(BaseProdRunnable):
 
     def run(self):
-		
-		run = CoreMetaUpdater(self.param("database_uri"), self.param("genome_metadata_uri"), self.param("taxonomy_uri"))
-		run.process_core()
-		output = { 'metadata_uri' : self.param("genome_metadata_uri"),
-		 'database_uri' : self.param("database_uri"),
-		 'email': self.param("email")
-		}
-
-		self.dataflow({
-			'job_id' : self.input_job.dbID,
-			'output' : json.dumps(output)
-		}, 2);
+        database_uri = self.param_required("database_uri")
+        metadata_uri = self.param_required("genome_metadata_uri")
+        updater = CoreMetaUpdater(
+            db_uri=database_uri,
+            metadata_uri=metadata_uri,
+            taxonomy_uri=self.param_required("taxonomy_uri"),
+            release=self.param("release") if self.param_is_defined("release") else None,
+        )
+        updater.process_core()
+        self.write_result({
+            "metadata_uri": metadata_uri,
+            "database_uri": database_uri,
+            "email": self.param("email") if self.param_is_defined("email") else None,
+        })

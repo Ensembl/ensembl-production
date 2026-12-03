@@ -16,80 +16,96 @@ See the License for the specific language governing permissions and
 limitations under the License.
 """
 
-'''
-Fetch Genome Info from the new metadata api  
-'''
-
 import argparse
-import logging
-import sys
 import json
-import configparser 
-from os import getenv
-from os.path import isdir
-from os.path import join, isfile, realpath
-from ensembl.production.metadata.api.genome import GenomeAdaptor
 
-logging.basicConfig(level=logging.INFO, format='%(message)s')
-logger = logging.getLogger(__name__)
+from ensembl.production.metadata.api.factories.genomes import GenomeInputFilters, GenomeQueryBuilder
+from ensembl.production.metadata.api.models import (
+    Assembly,
+    Dataset,
+    DatasetSource,
+    DatasetStatus,
+    EnsemblRelease,
+    Genome,
+    GenomeDataset,
+    OrganismGroup,
+    ReleaseStatus,
+)
+from ensembl.utils.database import DBConnection
 
-def main():  
-  parser = argparse.ArgumentParser(
-       prog='genome_info.py',
-      description='Fetch Ensembl genome info from new metadata API'
-  )
-  parser.add_argument('-g', '--genome_uuid', type=str, nargs='*', required=False, default=None, help='genome UUID, ex: a23663571,b236571')
-  parser.add_argument('-s', '--species',     type=str, nargs='*', required=False, default=None, help='Ensembl species names, ex: homo_sapiens,mus_musculus')
-  parser.add_argument('-d', '--organism_group', type=str, nargs='*', required=False, default=None, help='versioned file name, ex: EnsemblVertbrates,EnsemblPlants')
-  parser.add_argument('-p', '--organism_group_type', type=str, nargs='*', required=False, default=None, help='organism group type, ex: Division')
-  parser.add_argument('-u', '--unreleased_genomes', help='Fetch only unreleased genome and datasets', action='store_true')
-  parser.add_argument('-n', '--dataset_name', type=str, nargs='*', required=False, default=None, help='ensembl dataset type to fetch unique genomes, ex: assembly, genebuild')
-  parser.add_argument('-r', '--dataset_source', type=str, nargs='*', required=False, default=None, help='ensembl dataset source, ex: homo_sapiens_core_111_38')
-  parser.add_argument('-m', '--metadata_db_uri', type=str, required=True,  help='metadata db mysql uri, ex: mysql://ensro@localhost:3366/ensembl_genome_metadata')
-  parser.add_argument('-t', '--taxonomy_db_uri', type=str, required=True,  help='taxonomy db mysql uri, ex: mysql://ensro@localhost:3366/ncbi_taxonomy')
-  parser.add_argument('-o', '--output', type=str, required=True,  help='output file ex: genome_info.json')
-  
-  args = parser.parse_args()
-  
-  print(args)
-  #default values
-  genome_uuid         = args.genome_uuid
-  species             = args.species
-  organism_group      = args.organism_group
-  organism_group_type = args.organism_group_type
-  dataset_name        = args.dataset_name
-  dataset_source      = args.dataset_source
-  
-  
-  #required values
-  unreleased_genomes   = args.unreleased_genomes
-  metadata_db_uri      = args.metadata_db_uri
-  taxonomy_db_uri      = args.taxonomy_db_uri
-  output_file_name     = args.output
-  
-  genome_info_obj = GenomeAdaptor(metadata_uri=metadata_db_uri, taxonomy_uri=taxonomy_db_uri)    
-  with open(output_file_name, 'w') as json_output:       
-    for genome in genome_info_obj.fetch_genomes_info(genome_uuid=genome_uuid,
-                                                     ensembl_name=species,
-                                                     group=organism_group,
-                                                     group_type=organism_group_type,
-                                                     dataset_name=dataset_name,
-                                                     dataset_source=dataset_source,
-                                                     unreleased_genomes=unreleased_genomes) or []:
-      
-      genome_info = {
-                      "genome_id"            : genome[0]['genome'][0].genome_uuid,
-                      "species"              : genome[0]['genome'][1].ensembl_name,
-                      "assembly"             : genome[0]['genome'][2].assembly_default,
-                      "assembly_name"        : genome[0]['genome'][2].ensembl_name,
-                      "assembly_accession"   : genome[0]['genome'][2].accession,
-                      "assembly_level"       : genome[0]['genome'][2].level,
-                      "division"             : genome[0]['genome'][-1].name,
-                      "database"             : genome[0]['datasets'][-1][-1].name,
-                      "database_type"        : genome[0]['datasets'][-1][-1].type
-      }
-      json.dump(genome_info, json_output)
-      json_output.write("\n")
-      
-if __name__ == '__main__':
-  main()
+
+def genome_records(args, genome_id_key):
+    columns = [
+        Genome.genome_uuid.label(genome_id_key),
+        Genome.production_name.label("species"),
+        Assembly.assembly_default.label("assembly"),
+        Assembly.ensembl_name.label("assembly_name"),
+        Assembly.accession.label("assembly_accession"),
+        Assembly.level.label("assembly_level"),
+        OrganismGroup.name.label("division"),
+        DatasetSource.name.label("database"),
+        DatasetSource.type.label("database_type"),
+    ]
+
+    seen = set()
+    with DBConnection(args.metadata_db_uri).session_scope() as session:
+        for dataset_type in args.dataset_name:
+            filters = GenomeInputFilters(
+                metadata_db_uri=args.metadata_db_uri,
+                genome_uuid=args.genome_uuid,
+                species=args.species,
+                division=args.organism_group,
+                organism_group_type=args.organism_group_type,
+                dataset_type=dataset_type,
+                batch_size=0,
+                columns=columns,
+            )
+            query = GenomeQueryBuilder(filters).build()
+            if args.dataset_source:
+                query = query.where(DatasetSource.name.in_(args.dataset_source))
+            if args.unreleased_genomes:
+                query = query.where(
+                    EnsemblRelease.status != ReleaseStatus.RELEASED,
+                    Dataset.status != DatasetStatus.RELEASED,
+                )
+            else:
+                query = query.where(
+                    EnsemblRelease.status == ReleaseStatus.RELEASED,
+                    Dataset.status == DatasetStatus.RELEASED,
+                )
+            query = query.order_by(
+                Genome.production_name,
+                Genome.genome_uuid,
+                EnsemblRelease.version.desc(),
+                GenomeDataset.is_current.desc(),
+                Dataset.dataset_id.desc(),
+                OrganismGroup.name,
+            )
+            for record in session.execute(query).mappings():
+                genome_uuid = record[genome_id_key]
+                if genome_uuid not in seen:
+                    seen.add(genome_uuid)
+                    yield dict(record)
+
+
+def main(*, genome_id_key="genome_id"):
+    parser = argparse.ArgumentParser(description="Fetch Ensembl genome and dataset information")
+    parser.add_argument("-g", "--genome_uuid", nargs="*", default=[])
+    parser.add_argument("-s", "--species", "--species_name", nargs="*", default=[])
+    parser.add_argument("-d", "--organism_group", nargs="*", default=[])
+    parser.add_argument("-p", "--organism_group_type", default="Division")
+    parser.add_argument("-u", "--unreleased_genomes", action="store_true", help="Fetch only unreleased genomes and datasets")
+    parser.add_argument("-n", "--dataset_name", nargs="+", default=["assembly"], help="Dataset types in order of preference")
+    parser.add_argument("-r", "--dataset_source", nargs="*", default=[])
+    parser.add_argument("-m", "--metadata_db_uri", required=True)
+    parser.add_argument("-t", "--taxonomy_db_uri", help="Accepted for compatibility with existing callers")
+    parser.add_argument("-o", "--output", required=True)
+    args = parser.parse_args()
+
+    with open(args.output, "w", encoding="utf-8") as output:
+        for record in genome_records(args, genome_id_key):
+            output.write(json.dumps(record) + "\n")
+
+
+if __name__ == "__main__":
+    main()

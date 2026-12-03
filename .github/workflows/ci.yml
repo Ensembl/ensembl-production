@@ -1,0 +1,58 @@
+name: CI
+
+on: [push, pull_request]
+
+permissions:
+  contents: read
+
+jobs:
+  python:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+      - name: Install the package and test dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y default-libmysqlclient-dev pkg-config
+          python -m pip install '.[test]'
+          python -m pip check
+      - name: Run Python tests
+        run: python -m pytest
+
+  perl:
+    runs-on: ubuntu-24.04
+    services:
+      mysql:
+        image: mysql:5.7
+        env:
+          MYSQL_ROOT_PASSWORD: root
+        ports:
+          - 3306/tcp
+        options: >-
+          --health-cmd "mysqladmin ping -h 127.0.0.1 --silent"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
+    steps:
+      - uses: actions/checkout@v6
+      - name: Install system dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y build-essential cpanminus default-libmysqlclient-dev \
+            emboss graphviz libbio-db-hts-perl libdbd-mysql-perl libkyotocabinet-dev \
+            libperl-dev libtest-exception-perl mysql-client sendmail tabix unzip
+      - name: Install Ensembl and Perl dependencies
+        env:
+          ENSEMBL_TARGET_BRANCH: ${{ github.base_ref || github.ref_name }}
+        run: bash .github/ci/setup-perl.sh
+      - name: Configure MySQL
+        run: bash .github/ci/setup-mysql.sh "${{ job.services.mysql.id }}"
+      - name: Run Perl tests
+        env:
+          TEST_MYSQL_PORT: ${{ job.services.mysql.ports['3306'] }}
+        run: |
+          cp .github/ci/MultiTestDB.conf modules/t/MultiTestDB.conf
+          perl ensembl-test/scripts/runtests.pl -verbose "$PWD/modules/t" "$PWD/scripts/t"

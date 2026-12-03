@@ -79,8 +79,8 @@ def main():
                         help='List of genome UUIDs to filter the query. Default is an empty list.')
     parser.add_argument('--dataset_uuid', type=str, nargs='*', default=[], required=False,
                         help='List of dataset UUIDs to filter the query. Default is an empty list.')
-    parser.add_argument('--organism_group_type', type=str, default='DIVISION', required=False,
-                        help='Organism group type to filter the query. Default is "DIVISION"')
+    parser.add_argument('--organism_group_type', type=str, default='Division', required=False,
+                        help='Organism group type to filter the query. Default is "Division"')
     parser.add_argument('--division', type=str, nargs='*', default=[], required=False,
                         help='List of organism group names to filter the query. Default is an empty list.')
     parser.add_argument('--dataset_type', type=str, default="assembly", required=False,
@@ -97,9 +97,7 @@ def main():
                         help='Update the status of the selected datasets to the specified value. ')
     parser.add_argument('--batch_size', type=int, default=50, required=False,
                         help='Number of results to retrieve per batch. Default is 50.')
-    parser.add_argument('--page', default=1, required=False,
-                        type=lambda x: int(x) if int(x) > 0 else argparse.ArgumentTypeError(
-                            "{x} is not a positive integer"),
+    parser.add_argument('--page', default=1, required=False, type=int,
                         help='The page number for pagination. Default is 1.')
     parser.add_argument('--metadata_db_uri', type=str, required=True,
                         help='metadata db mysql uri, ex: mysql://ensro@localhost:3366/ensembl_genome_metadata')
@@ -110,6 +108,12 @@ def main():
     parser.add_argument('--output', type=str, required=True, help='output file ex: genome_info.json')
 
     args = parser.parse_args()
+    if args.page < 1:
+        parser.error("--page must be a positive integer")
+
+    organism_group_type = args.organism_group_type
+    if organism_group_type.casefold() == "division":
+        organism_group_type = "Division"
 
     with open(args.output, 'w') as json_output:
         logger.info(f'Writing Results to {args.output}')
@@ -118,12 +122,13 @@ def main():
                 update_dataset_status=args.update_dataset_status,
                 genome_uuid=args.genome_uuid,
                 dataset_uuid=args.dataset_uuid,
-                organism_group_type=args.organism_group_type,
+                organism_group_type=organism_group_type,
                 division=args.division,
                 dataset_type=args.dataset_type,
                 species=args.species,
                 antispecies=args.antispecies,
                 batch_size=args.batch_size,
+                page=args.page,
                 dataset_status=args.dataset_status,
                 columns=args.columns
         ) or []:
