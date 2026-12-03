@@ -52,6 +52,7 @@ jobs:
         run: bash .github/ci/setup-mysql.sh "${{ job.services.mysql.id }}"
       - name: Run Perl tests
         env:
+          EMAIL_SENDER_TRANSPORT: Test
           TEST_MYSQL_PORT: ${{ job.services.mysql.ports['3306'] }}
         run: |
           cp .github/ci/MultiTestDB.conf modules/t/MultiTestDB.conf

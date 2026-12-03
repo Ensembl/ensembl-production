@@ -1,5 +1,5 @@
 # Copyright [1999-2015] Wellcome Trust Sanger Institute and the EMBL-European Bioinformatics Institute
-# Copyright [2016-2025] EMBL-European Bioinformatics Institute
+# Copyright [2016-2026] EMBL-European Bioinformatics Institute
 #
 # Licensed under the Apache License, Version 2.0 (the "License");
 # you may not use this file except in compliance with the License.
@@ -19,6 +19,7 @@ use warnings;
 ## run on empty production db
 
 use Test::More;
+use File::Temp qw/tempdir/;
 use Bio::EnsEMBL::Test::MultiTestDB;
 use Bio::EnsEMBL::Test::RunPipeline;
 
@@ -29,7 +30,8 @@ if(@ARGV) {
 else {
   $options = '-run_all 1';
 }
-$options .= ' -scratch_large_dir /tmp/${USER} ';
+my $scratch_dir = tempdir('ensprod-core-stats-XXXXXX', DIR => '/tmp', CLEANUP => 1);
+$options .= " -scratch_large_dir $scratch_dir ";
 
 
 ok(1, 'Startup test');

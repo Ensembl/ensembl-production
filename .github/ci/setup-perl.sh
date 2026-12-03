@@ -6,7 +6,7 @@ if [[ ${ENSEMBL_TARGET_BRANCH:-} =~ ^release/[0-9]+$ ]]; then
   ensembl_branch=$ENSEMBL_TARGET_BRANCH
 fi
 
-for repo in ensembl-test ensembl ensembl-compara ensembl-datacheck ensembl-variation ensembl-metadata ensembl-funcgen; do
+for repo in ensembl-test ensembl ensembl-io ensembl-compara ensembl-datacheck ensembl-variation ensembl-metadata ensembl-funcgen; do
   url="https://github.com/Ensembl/$repo.git"
   branch=main
   if [[ "$ensembl_branch" != main ]] && git ls-remote --exit-code --heads "$url" "refs/heads/$ensembl_branch" >/dev/null; then
@@ -19,7 +19,7 @@ git clone --depth 1 --branch main https://github.com/Ensembl/ensembl-orm.git
 git clone --depth 1 --branch main https://github.com/Ensembl/ensembl-taxonomy.git
 
 export PERL5LIB="$PWD/modules:$PWD/ensembl-datacheck/lib"
-for repo in ensembl-test ensembl ensembl-compara ensembl-variation ensembl-metadata ensembl-funcgen ensembl-hive ensembl-orm ensembl-taxonomy; do
+for repo in ensembl-test ensembl ensembl-io ensembl-compara ensembl-variation ensembl-metadata ensembl-funcgen ensembl-hive ensembl-orm ensembl-taxonomy; do
   PERL5LIB="$PERL5LIB:$PWD/$repo/modules"
 done
 

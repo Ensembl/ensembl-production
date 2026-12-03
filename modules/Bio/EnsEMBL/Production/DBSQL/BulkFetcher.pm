@@ -1,7 +1,7 @@
 =head1 LICENSE
 
 Copyright [1999-2015] Wellcome Trust Sanger Institute and the EMBL-European Bioinformatics Institute
-Copyright [2016-2025] EMBL-European Bioinformatics Institute
+Copyright [2016-2026] EMBL-European Bioinformatics Institute
 
 Licensed under the Apache License, Version 2.0 (the "License");
 you may not use this file except in compliance with the License.
@@ -80,7 +80,7 @@ sub _append_biotype_sql {
 sub _append_analysis_sql {
     my ($self, $dba, $sql, $table) = @_;
     my $analysis_ids = $dba->dbc()->sql_helper()->execute_simple(
-        -SQL => q/select analysis_id from analysis_description where web_data rlike '"gene" *: *{"do_not_display" *: *"1"}'/
+        -SQL => q/select analysis_id from analysis_description where web_data rlike '"gene" *: *[{]"do_not_display" *: *"1"[}]'/
     );
     if (scalar @{$analysis_ids} > 0) {
         $sql .= ' and ' . $table . '.analysis_id not in (' . join(',', @$analysis_ids) . ')';
@@ -292,7 +292,7 @@ sub get_transcripts {
 		e.seq_region_strand as strand,
 		e.phase as phase,
 		e.end_phase as end_phase,
-		et.rank as rank,
+		et.`rank` as `rank`,
 		'exon' as ensembl_object_type
 		FROM transcript t
 		JOIN exon_transcript et ON t.transcript_id = et.`transcript_id`
