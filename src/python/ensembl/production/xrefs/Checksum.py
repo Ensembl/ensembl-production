@@ -14,12 +14,14 @@
 
 """Checksum module for the Xref Download pipeline."""
 
+from sqlalchemy.engine import make_url
+
 from ensembl.production.xrefs.Base import *
 
 class Checksum(Base):
   def run(self):
     base_path     = self.param_required('base_path')
-    source_db_url = self.param_required('source_db_url')
+    source_db_url = make_url(self.param_required('source_db_url'))
     skip_download = self.param_required('skip_download', {'type': 'bool'})
 
     logging.info('Checksum starting with parameters:')

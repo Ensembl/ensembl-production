@@ -19,7 +19,7 @@
 =cut
 
 
-package Bio::EnsEMBL::Production::Pipeline::PipeConfig::MetadataUpdater_conf;
+package Bio::EnsEMBL::Production::Pipeline::PipeConfig::MetadataUpdaterConcurent_conf;
 
 use strict;
 use warnings;
@@ -36,7 +36,7 @@ sub default_options {
         pipeline_name => 'metadata_updater',
         metadata_uri  => undef,
         new_metadata_uri => undef,
-        taxonomy_uri  => undef,
+        taxonomy_uri  => $ENV{'DEFAULT_TAXONOMY_URL'},
         registry  => undef,
         email         => '',
         source        => '',
@@ -185,7 +185,7 @@ sub pipeline_analyses {
         },
 
 
-        #Directly update for this process for handover and other pipelines
+        # Core handover submission entry point.
         {
             -logic_name      => 'metadata_updater_processdb_new',
             -module          => 'ensembl.production.hive.ensembl_genome_metadata.MetadataUpdaterHiveProcessDb',
@@ -193,23 +193,18 @@ sub pipeline_analyses {
             -rc_name         => 'default',
             -max_retry_count => 1,
             -parameters      => {
-                metadata_uri => $self->o('new_metadata_uri'),
+                genome_metadata_uri => $self->o('new_metadata_uri'),
                 taxonomy_uri => $self->o('taxonomy_uri'),
 
             },
             -flow_into       => {
                 2  => [ '?table_name=result', ],
-                3  => [ 'metadata_updater_core' ],
-                4  => [ 'metadata_updater_compara' ],
-                7  => [ 'metadata_updater_otherfeatures' ],
-                8  => [ 'metadata_updater_rnaseq' ],
-                9  => [ 'metadata_updater_cdna' ],
-                10 => [ 'metadata_updater_other' ],
+                3  => [ 'metadata_updater_core_new' ],
             }
         },
         #core
         {
-            -logic_name        => 'metadata_updater_core',
+            -logic_name        => 'metadata_updater_core_new',
             -module            => 'ensembl.production.hive.ensembl_genome_metadata.MetadataUpdaterHiveCore',
             -language          => 'python3',
             -max_retry_count   => 1,
@@ -223,78 +218,6 @@ sub pipeline_analyses {
                 2 => [ '?table_name=result', ],
             },
         },
-        ###The following are not implemented yet, but dummy files have been created for when they are done.
-        #compara
-        {
-            -logic_name        => 'metadata_updater_compara',
-            -module            => 'ensembl.production.hive.ensembl_genome_metadata.MetadataUpdaterHiveCompara',
-            -language          => 'python3',
-            -max_retry_count   => 1,
-            -analysis_capacity => 30,
-            -parameters        => {},
-            -rc_name           => 'default',
-            # Testing Necessary            -rc_name => '2GB',
-            -flow_into         => {
-                2 => [ '?table_name=result', ],
-            },
-        },
-        #otherfeatures
-        {
-            -logic_name        => 'metadata_updater_otherfeatures',
-            -module            => 'ensembl.production.hive.ensembl_genome_metadata.MetadataUpdaterHiveOtherfeatures',
-            -language          => 'python3',
-            -max_retry_count   => 1,
-            -analysis_capacity => 30,
-            -parameters        => {},
-            -rc_name           => 'default',
-            # Testing Necessary            -rc_name => '2GB',
-            -flow_into         => {
-                2 => [ '?table_name=result', ],
-            },
-        },
-        #rnaseq
-        {
-            -logic_name        => 'metadata_updater_rnaseq',
-            -module            => 'ensembl.production.hive.ensembl_genome_metadata.MetadataUpdaterHiveRnaseq',
-            -language          => 'python3',
-            -max_retry_count   => 1,
-            -analysis_capacity => 30,
-            -parameters        => {},
-            -rc_name           => 'default',
-            # Testing Necessary            -rc_name => '2GB',
-            -flow_into         => {
-                2 => [ '?table_name=result', ],
-            },
-        },
-        #cdna
-        {
-            -logic_name        => 'metadata_updater_cdna',
-            -module            => 'ensembl.production.hive.ensembl_genome_metadata.MetadataUpdaterHiveCdna',
-            -language          => 'python3',
-            -max_retry_count   => 1,
-            -analysis_capacity => 30,
-            -parameters        => {},
-            -rc_name           => 'default',
-            # Testing Necessary            -rc_name => '2GB',
-            -flow_into         => {
-                2 => [ '?table_name=result', ],
-            },
-        },
-        #other
-        {
-            -logic_name        => 'metadata_updater_other',
-            -module            => 'ensembl.production.hive.ensembl_genome_metadata.MetadataUpdaterHiveOther',
-            -language          => 'python3',
-            -max_retry_count   => 1,
-            -analysis_capacity => 30,
-            -parameters        => {},
-            -rc_name           => 'default',
-            # Testing Necessary            -rc_name => '2GB',
-            -flow_into         => {
-                2 => [ '?table_name=result', ],
-            },
-        }
-
     ];
 }
 1;

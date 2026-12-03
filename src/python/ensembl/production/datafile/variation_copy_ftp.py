@@ -17,7 +17,7 @@ import subprocess
 from pathlib import Path
 from typing import List
 
-from ensembl.database import DBConnection
+from ensembl.utils.database import DBConnection
 from ensembl.production.metadata.api.models import *
 from ensembl.utils import argparse
 from sqlalchemy import select, update, exc

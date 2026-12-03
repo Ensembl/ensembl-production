@@ -15,7 +15,7 @@
 
 
 # Requirements:
-#   Python 3.7+
+#   Python 3.12+
 # Usage example:
 #   python dcstat.py /path/to/failed_dcs.json -v 2 -d CompareXref CompareGOXref -s ovis_aries bos_taurus
 # Print help:

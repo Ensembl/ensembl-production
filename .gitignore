@@ -32,8 +32,13 @@ a.out
 *.obj
 *.class
 MultiTestDB.conf
+!/.github/ci/MultiTestDB.conf
 .idea
 *.iml
 /_Deparsed_XSubs.pm
 __pycache__/
 /build/
+
+/.venv/
+*.egg-info/
+/nextflow/.nextflow.log

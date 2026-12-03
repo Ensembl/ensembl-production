@@ -29,7 +29,7 @@ from ensembl.production.metadata.api.models.assembly import Assembly
 from ensembl.production.metadata.api.models.dataset import DatasetType, Dataset, DatasetSource
 from ensembl.production.metadata.api.factories.datasets import DatasetFactory
 
-from ensembl.database import DBConnection
+from ensembl.utils.database import DBConnection
 
 logging.basicConfig(level=logging.INFO, format='%(asctime)s - %(name)s - %(levelname)s - %(message)s')
 logger = logging.getLogger(__name__)
@@ -76,7 +76,7 @@ class GrapheneDatasetTopicType(SQLAlchemyObjectType):
 
     @convert_sqlalchemy_type.register(JSON)
     def convert_column_to_string(type, column, registry=None):
-        return graphene.String()
+        return graphene.String
 
 
 class GrapheneDatasetSourceType(SQLAlchemyObjectType):

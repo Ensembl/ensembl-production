@@ -54,8 +54,7 @@ def read_config_file(filename: str):
 
     
     
-if __name__ == "__main__":
-
+def main():
     parser = argparse.ArgumentParser(description='Script to update directory path for Rapid Release')
     parser.add_argument('-v', '--verbose', help='Verbose output', action='store_true')
     parser.add_argument('-e', '--ens_version',action="extend", nargs="+", type=int, required=True, help='Ensembl Release numbers [101, 102]')
@@ -87,7 +86,7 @@ if __name__ == "__main__":
 
     
     
-    arguments = parser.parse_args(sys.argv[1:])
+    arguments = parser.parse_args()
     logger.setLevel(logging.INFO)
         
     if not os.path.exists(arguments.dump_path):
@@ -125,18 +124,7 @@ if __name__ == "__main__":
                     if len(glob.glob(file_name)) == 0 :
                         logger.error(f"{data_type}  Files Missing For Species {species} in path {file_name}")
                         print(f"{data_type}  Files Missing For Species {species} in path {file_name}")
-                        
-                        
-            
-    
-    
-    
-    
-  
-    
-    
-    
-    
-        
-            
-  
+
+
+if __name__ == "__main__":
+    main()

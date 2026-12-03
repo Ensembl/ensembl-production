@@ -30,7 +30,7 @@ _If applicable, describe any possible undesirable consequence of the changes._
 - [ ] Have you added/modified unit tests to test the changes?
 - [ ] If so, do the tests pass?
 - [ ] Have you run the entire test suite and no regression was detected?
-- [ ] TravisCI passed on your branch
+- [ ] GitHub Actions passed on your branch
 
 Dependencies
 ------------
