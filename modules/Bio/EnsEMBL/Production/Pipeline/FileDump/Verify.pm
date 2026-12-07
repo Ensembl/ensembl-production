@@ -57,14 +57,42 @@ sub run {
     my (undef, $unzipped_file) = $self->run_cmd($unzipped_file_cmd);
     push @errors, map { "Unzipped file: $_" } split(/\n/, $unzipped_file);
   }
-  if (index($output_dir, "geneset") != -1) {
-    my $unsorted_file_cmd = "zless $output_dir/genes.gff3.bgz | tail -n1 | grep gennome- | tee";
-    my (undef, $unsorted_file) = $self->run_cmd($unsorted_file_cmd);
-    push @errors, map { "Unsorted file: $_" } split(/\n/, $unsorted_file);
-  }
+
+  push @errors, $self->check_bgzip_files($output_dir);
+
   if (scalar(@errors)) {
     $self->throw(join("\n", @errors));
   }
+}
+
+# bgzipped GFF3/GTF must be sorted (tabix only writes a .csi for sorted
+# input) and GFF3 must keep '##gff-version 3' as its first line.
+# bgzipped FASTA must have the samtools faidx indexes.
+sub check_bgzip_files {
+  my ($self, $output_dir) = @_;
+
+  my @errors;
+
+  my (undef, $bgz_files) = $self->run_cmd("find '$output_dir' -type f -name '*.bgz'");
+  foreach my $bgz (split(/\n/, $bgz_files)) {
+    if ($bgz =~ /\.(gff3|gtf)\.bgz$/) {
+      push @errors, "Missing tabix index (unsorted file?): $bgz.csi" unless -s "$bgz.csi";
+
+      if ($1 eq 'gff3') {
+        my (undef, $first_line) = $self->run_cmd("gzip -dc '$bgz' | head -n1");
+        chomp $first_line;
+        push @errors, "GFF3 does not start with '##gff-version 3': $bgz"
+          unless $first_line =~ /^##gff-version\s+3/;
+      }
+    }
+    elsif ($bgz =~ /\.fa\.bgz$/) {
+      foreach my $index ("$bgz.fai", "$bgz.gzi") {
+        push @errors, "Missing FASTA index: $index" unless -s $index;
+      }
+    }
+  }
+
+  return @errors;
 }
 
 1;

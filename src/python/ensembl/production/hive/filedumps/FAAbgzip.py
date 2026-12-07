@@ -11,44 +11,47 @@
 #  limitations under the License.
 
 """
-Compresses gff with bgzip and stores them to a modified VEP location
+Compresses a FASTA dump with bgzip and indexes it with samtools faidx.
 """
 
 import logging
-import os
+import subprocess
 from pathlib import Path
 
 import eHive
 
 
+def relative_location(directory: Path, dump_dir) -> str:
+    """Path of directory relative to the dump root, or absolute if outside it."""
+    if dump_dir:
+        try:
+            return str(Path(directory).relative_to(dump_dir))
+        except ValueError:
+            pass
+    return str(directory)
+
+
 class FAAbgzip(eHive.BaseRunnable):
     def run(self):
-        output_filename = self.param_required("output_filename")
-        
-        # Split the path into parts and find the index of "organisms"
-        path_parts = Path(output_filename).parts
-        new_parts = list(path_parts)
-        # Construct the new bgzip path by inserting 'vep' directory right after "organisms" subpath
-        new_parts[-1] = path_parts[-1] + ".bgz"
-        bgzip_filename = str(Path(*new_parts))
+        output_filename = Path(self.param_required("output_filename"))
+        bgzip_filename = output_filename.with_name(output_filename.name + ".bgz")
 
-        bgzip_directory = Path(bgzip_filename).parent
-        bgzip_directory.mkdir(parents=True, exist_ok=True)
+        if not output_filename.is_file() or output_filename.stat().st_size == 0:
+            # Empty dumps are legitimate (e.g. no ncRNA); there is nothing to index.
+            logging.warning(f"Skipping empty or missing file: {output_filename}")
+            self.dataflow({'output_filename': str(output_filename)}, 3)
+            return
 
-        # Compress the file and index it using bgzip and samtools
-        os.system(f"[ -s {output_filename} ] &&  bgzip -c {output_filename} > {bgzip_filename}")
-        os.system(f"[ -s {output_filename} ] &&  samtools faidx {bgzip_filename}")
+        with open(bgzip_filename, "wb") as bgz:
+            subprocess.run(["bgzip", "-c", str(output_filename)], stdout=bgz, check=True)
+        subprocess.run(["samtools", "faidx", str(bgzip_filename)], check=True)
 
-        output_location = Path(output_filename).parent
+        output_location = relative_location(bgzip_filename.parent, self.param("dump_dir"))
 
         logging.info(f"Original file: {output_filename}")
         logging.info(f"Compressed file: {bgzip_filename}")
         logging.info(f"Output location: {output_location}")
 
-        # Construct the attribute_dict parameter
         attribute_dict = {"vep.faa_location": output_location}
-
-        # Pass it on
         self.dataflow({'attribute_dict': attribute_dict, 'trigger_next_step': 1}, 2)
-        self.dataflow({'output_filename': output_filename}, 3)
-        return
+        self.dataflow({'output_filename': str(output_filename)}, 3)

@@ -165,7 +165,8 @@ sub pipeline_analyses {
             -parameters        => {
                 analysis_types  => $self->o('homology_types'),
                 data_category   => 'homology',
-                species_dirname => $self->o('species_dirname')
+                species_dirname => $self->o('species_dirname'),
+                metadata_db_uri => $self->o('metadata_db_uri'),
             },
             -flow_into         => {
                 '3->A' => 'Homologies_TSV',

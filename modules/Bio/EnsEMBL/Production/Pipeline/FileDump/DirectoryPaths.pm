@@ -23,10 +23,11 @@ use strict;
 use warnings;
 use base ('Bio::EnsEMBL::Production::Pipeline::FileDump::Base');
 use Bio::EnsEMBL::DBSQL::DBAdaptor;
+use Bio::EnsEMBL::Utils::URI qw/parse_uri/;
 
 use File::Spec::Functions qw/catdir/;
 use Path::Tiny;
-use Data::Dumper;
+
 sub run {
   my ($self) = @_;
   my $analysis_types = $self->param_required('analysis_types');
@@ -76,90 +77,26 @@ sub write_output {
 
 sub directories {
   my ($self, $data_category) = @_;
-  sub split_assembly {
 
-	my $assembly = shift();
-	my $subdir_len = 3;
+  my $dump_dir    = $self->param_required('dump_dir');
+  my $web_dirname = $self->param_required('web_dirname');
+  my $assembly    = $self->param('assembly');
 
-	my @substrs = split(/\_/,$assembly);
-	my @version = split(/\./,$substrs[1]);
-	my @sub_dirs = ();
-
-	for (my $begin = 0; $begin <= length($substrs[1]) - $subdir_len; $begin += $subdir_len ) {
-	my $sub_dir_str = substr($substrs[1], $begin, $subdir_len);
-	push (@sub_dirs, $sub_dir_str);
- 	}
-
- 	return $substrs[0], @sub_dirs, $version[1] ;
-  }
-  my $dump_dir              = $self->param_required('dump_dir');
-  my $species_dirname       = $self->param_required('species_dirname');
-  my $web_dirname           = $self->param_required('web_dirname');
-  my $species_name          = $self->param('species_name');
-  my $assembly              = $self->param('assembly');
-  my @assembly_dir          = split_assembly($assembly);
-  
   my $subdirs;
   my @data_categories = ("genome", "geneset", "rnaseq", "variation", "homology", "stats");
-  if ( grep( /^$data_category$/, @data_categories ) ) {
-    foreach my $asm_dir (@assembly_dir){
-     $subdirs = catdir( $subdirs, $asm_dir);
-    }
-
-    my $date = "no_date";
-    my $sql = "SELECT meta_value from meta where meta_key='genebuild.last_geneset_update'";
-    my @label_query = @{
-        $self->dba->dbc()->sql_helper()->execute(
-            -SQL          => $sql,
-            -USE_HASHREFS => 1)};
-
-    for my $label (@label_query) {
-      $label = $label->{meta_value};
-      $label =~ s/\-/_/g;
-      $date = $label;
-    }
-
+  if ( grep { $_ eq $data_category } @data_categories ) {
     $subdirs = catdir(
-      $subdirs,
+      $self->assembly_subdirs($assembly),
       $self->param_required('annotation_source'),
-      $date,
+      $self->geneset_date(),
       $self->param_required("${data_category}_dirname"),
     );
 
-     if ($data_category eq "homology") {
-  	my $dbname = 'ensembl_genome_metadata';
-  	my $dbuser = 'ensro';
-  	my $dbpass = '';
-  	my $dbhost = 'mysql-ens-production-1';
-  	my $dbport = '4721';
-
-        my $prodb = new Bio::EnsEMBL::DBSQL::DBAdaptor(
-    		-host => $dbhost,
-    		-port => $dbport,
-    		-user => $dbuser,
-    		-dbname => $dbname,
-    		-pass => $dbpass,
-  	);
-
-  	my $label_query = $prodb->dbc->prepare("SELECT ensembl_release.label \
-      	FROM genome  \
-      	JOIN genome_release ON genome.genome_id = genome_release.genome_id \
-      	JOIN assembly ON genome.assembly_id = assembly.assembly_id \
-      	JOIN ensembl_release ON genome_release.release_id = ensembl_release.release_id \
-      	WHERE assembly.accession='$assembly' \
-      	AND ensembl_release.status='Released' \
-      	AND ensembl_release.release_type='Partial' ");
-	my $label = "";
-  	$label_query->execute();
-  	while (my $label_row= $label_query->fetchrow_arrayref()){
-    		($label) = @$label_row;
-    		$label =~ s/\-/_/g;
-    		print "$label\n";
-  	}
-    	$subdirs = catdir($subdirs, $label);
-     }
+    if ($data_category eq "homology") {
+      $subdirs = catdir($subdirs, $self->homology_release_label($assembly));
+    }
   }
- 
+
   my $output_dir = catdir(
     $dump_dir,
     $subdirs
@@ -181,5 +118,79 @@ sub directories {
   return ($output_dir, $web_dir, $ftp_dir);
 }
 
+# Split an INSDC assembly accession into a hashed directory path,
+# e.g. GCA_000001405.29 => (GCA, 000, 001, 405, 29)
+sub assembly_subdirs {
+  my ($self, $assembly) = @_;
+
+  if (!defined $assembly || $assembly !~ /^(GC[AF])_(\d+)\.(\d+)$/) {
+    $self->throw(
+      "Cannot build directory path from assembly accession '" .
+      ($assembly // 'undef') . "': expected format GCA_NNNNNNNNN.V"
+    );
+  }
+  my ($prefix, $digits, $version) = ($1, $2, $3);
+
+  return ($prefix, unpack('(A3)*', $digits), $version);
+}
+
+# Geneset date (YYYY_MM) used in the directory path. It is mandatory for
+# categories that carry a geneset; others fall back to 'no_date'.
+sub geneset_date {
+  my ($self) = @_;
+
+  return $self->param('geneset') if $self->param_is_defined('geneset');
+
+  my $mca = $self->dba->get_adaptor('MetaContainer');
+  my $geneset = $mca->single_value_by_key('genebuild.last_geneset_update');
+  if (!defined $geneset || $geneset eq '') {
+    $self->warning("No genebuild.last_geneset_update in core db; using 'no_date'");
+    return 'no_date';
+  }
+  $geneset =~ s/[\-\s]/_/g;
+
+  return $geneset;
+}
+
+# Label of the most recent released partial release containing this
+# assembly, taken from the genome metadata db.
+sub homology_release_label {
+  my ($self, $assembly) = @_;
+
+  my $uri = parse_uri($self->param_required('metadata_db_uri'));
+  my $metadata_dba = Bio::EnsEMBL::DBSQL::DBAdaptor->new(
+    -host   => $uri->host,
+    -port   => $uri->port,
+    -user   => $uri->user,
+    -pass   => $uri->pass,
+    -dbname => $uri->db_params->{dbname},
+  );
+
+  my $sql = q/
+    SELECT er.label
+    FROM genome g
+      JOIN genome_release gr ON g.genome_id = gr.genome_id
+      JOIN assembly a ON g.assembly_id = a.assembly_id
+      JOIN ensembl_release er ON gr.release_id = er.release_id
+    WHERE a.accession = ?
+      AND er.status = 'Released'
+      AND er.release_type = 'partial'
+    ORDER BY er.release_date DESC, er.version DESC
+    LIMIT 1
+  /;
+  my $labels = $metadata_dba->dbc->sql_helper->execute_simple(
+    -SQL    => $sql,
+    -PARAMS => [ $assembly ],
+  );
+  $metadata_dba->dbc->disconnect_if_idle;
+
+  if (!scalar(@$labels)) {
+    $self->throw("No released partial release found in metadata db for assembly $assembly");
+  }
+  my $label = $labels->[0];
+  $label =~ s/\-/_/g;
+
+  return $label;
+}
 
 1;
