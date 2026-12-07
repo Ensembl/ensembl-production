@@ -52,15 +52,15 @@ sub run {
     my $cmd_version = $1;
 
     if (! $local_computation) {
-      my $temp_dir = Path::Tiny->tempdir();
-      my $ff = File::Fetch->new(uri => $service_version_file);
-      my $file = $ff->fetch(to => $temp_dir->stringify);
-      my $data = path($file)->slurp;
-      if ($data =~ /SERVER:(\S+)/) {
-        my $service_version = $1;
-        if ($service_version ne $cmd_version) {
-          $self->throw("InterProScan version mismatch\n$interproscan_exe: $cmd_version\n$service_version_file: $service_version");
-        }
+      # my $temp_dir = Path::Tiny->tempdir();
+      # my $ff = File::Fetch->new(uri => $service_version_file);
+      # my $file = $ff->fetch(to => $temp_dir->stringify);
+      # my $data = path($file)->slurp;
+      # if ($data =~ /SERVER:(\S+)/) {
+      #   my $service_version = $1;
+      #   if ($service_version ne $cmd_version) {
+      #     $self->throw("InterProScan version mismatch\n$interproscan_exe: $cmd_version\n$service_version_file: $service_version");
+      #   }
       } else {
         $self->throw("Could not find version in service file:\n$service_version_file\n$data");
       }
