@@ -23,9 +23,7 @@ use strict;
 use warnings;
 use base ('Bio::EnsEMBL::Production::Pipeline::Common::Base');
 
-use File::Fetch;
 use File::Spec::Functions qw(catdir);
-use Path::Tiny;
 
 sub param_defaults {
   my ($self) = @_;
@@ -40,9 +38,6 @@ sub run {
   my ($self) = @_;
   my $interproscan_path    = $self->param_required('interproscan_path');
   my $interproscan_version = $self->param_required('interproscan_version');
-  my $local_computation    = $self->param_required('local_computation');
-
-  my $service_version_file = 'http://www.ebi.ac.uk/interpro/match-lookup/version';
 
   my $interproscan_exe = catdir($interproscan_path, $interproscan_version, 'interproscan.sh');
   my $interpro_cmd = "$interproscan_exe --version";
@@ -51,20 +46,8 @@ sub run {
   if ($version_info =~ /InterProScan version (\S+)/) {
     my $cmd_version = $1;
 
-    if (! $local_computation) {
-      # my $temp_dir = Path::Tiny->tempdir();
-      # my $ff = File::Fetch->new(uri => $service_version_file);
-      # my $file = $ff->fetch(to => $temp_dir->stringify);
-      # my $data = path($file)->slurp;
-      # if ($data =~ /SERVER:(\S+)/) {
-      #   my $service_version = $1;
-      #   if ($service_version ne $cmd_version) {
-      #     $self->throw("InterProScan version mismatch\n$interproscan_exe: $cmd_version\n$service_version_file: $service_version");
-      #   }
-      } else {
-        $self->throw("Could not find version in service file:\n$service_version_file\n$data");
-      }
-    }
+    # The check that the local InterProScan version matches the
+    # match-lookup service version has been removed.
 
     # To guard against the 'current' version changing during pipeline
     # execution, we explicitly use the version in the excutable path.
