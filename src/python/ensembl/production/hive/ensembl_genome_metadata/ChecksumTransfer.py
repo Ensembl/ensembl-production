@@ -15,7 +15,6 @@ from ensembl.utils.database import DBConnection
 from ensembl.production.metadata.api.models import Assembly, AssemblySequence
 from sqlalchemy import update
 from sqlalchemy.engine.url import make_url
-from sqlalchemy.sql import bindparam
 
 from ensembl.production.hive.BaseProdRunnable import BaseProdRunnable
 
@@ -102,15 +101,9 @@ class ChecksumTransfer(BaseProdRunnable):
                         update_data['sha512t24u'] = checksums['sha512t24u']
 
                     if update_data:
-                        update_data["pk_assembly_sequence_id"] = assembly_seq.assembly_sequence_id
+                        update_data["assembly_sequence_id"] = assembly_seq.assembly_sequence_id
                         updates.append(update_data)
 
-            # Perform the bulk update
             if updates:
-                stmt = update(AssemblySequence).where(
-                    AssemblySequence.assembly_sequence_id == bindparam("pk_assembly_sequence_id")
-                ).values(
-                    md5=bindparam("md5"),
-                    sha512t24u=bindparam("sha512t24u")
-                )
-                session.execute(stmt, updates)
+                # Bulk update by primary key keeps checksum columns omitted from a row intact.
+                session.execute(update(AssemblySequence), updates)
