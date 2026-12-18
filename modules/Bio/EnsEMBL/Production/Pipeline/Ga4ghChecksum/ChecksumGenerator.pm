@@ -123,20 +123,27 @@ sub run {
         die("Cannot find adaptor for type $type");
     }
 
+    my $sequence_types = $self->param('sequence_types');
+    my $slices = $dba->get_SliceAdaptor()->fetch_all('toplevel', undef, 1, undef, undef);
+    if (grep { !ref($_) && $_ eq 'toplevel' } @$sequence_types) {
+        my $species = $self->param_required('species');
+        die "Cannot generate top-level checksums for $species: no top-level slices found"
+            unless @$slices;
+        die "Cannot generate top-level checksums for $species: no hash types configured"
+            unless @{$self->param('hash_types')};
+    }
+
     $self->delete_checksums($dba);
 
-    my $sequence_types = $self->param('sequence_types');
-    my $slice_adaptor = $dba->get_SliceAdaptor();
-    foreach my $seq_type (@{$sequence_types}) {
-        $self->all_hashes($slice_adaptor, $seq_type);
+    foreach my $seq_type (@$sequence_types) {
+        $self->all_hashes($slices, $seq_type);
     }
 }
 
 
 sub all_hashes {
-    my ($self, $slice_adaptor, $seq_type) = @_;
+    my ($self, $slices, $seq_type) = @_;
 
-    my @slices = @{$slice_adaptor->fetch_all('toplevel', undef, 1, undef, undef)};
     my $species = $self->param('species');
     my $type = $self->param('group');
     my $hash_types = $self->param('hash_types');
@@ -157,7 +164,7 @@ sub all_hashes {
     # Data is structured like: {$seq_type => {$attrib_table => [obj_dbid, attrib_type, hash]}}
     my $batch;
 
-    foreach my $slice (@slices) {
+    foreach my $slice (@$slices) {
         my $seq_region_id = $slice->get_seq_region_id();
 
         if ($seq_type eq 'toplevel') {
@@ -215,7 +222,7 @@ sub all_hashes {
                 }
             }
         }
-    } ## end foreach my $slice (@slices)
+    } ## end foreach my $slice (@$slices)
 
     for my $seq_type (keys %$batch) {
         for my $attrib_table (keys %{$batch->{$seq_type}}) {

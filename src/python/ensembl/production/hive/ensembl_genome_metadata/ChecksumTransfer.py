@@ -23,10 +23,11 @@ class ChecksumTransfer(BaseProdRunnable):
     def run(self):
         db_uri = make_url(self.param_required("database_uri"))
         md_uri = make_url(self.param_required("metadata_uri"))
-        data = self.extract_data_from_core(db_uri)
+        species_list = self.param_required("species_list")
+        data = self.extract_data_from_core(db_uri, species_list)
         self.deposit_data_in_meta(md_uri, data)
 
-    def extract_data_from_core(self, db_uri):
+    def extract_data_from_core(self, db_uri, species_list):
         db = DBConnection(db_uri)
         with db.session_scope() as session:
             query = session.query(
@@ -42,6 +43,23 @@ class ChecksumTransfer(BaseProdRunnable):
             )
 
             data = query.all()
+            species_ids_with_md5 = {
+                species_id for species_id, _, code, value in data
+                if code == "md5_toplevel" and value and value.strip()
+            }
+            species_with_md5 = {
+                name for (name,) in session.query(Meta.meta_value).filter(
+                    Meta.meta_key == "species.production_name",
+                    Meta.species_id.in_(species_ids_with_md5),
+                )
+            }
+            missing_md5 = sorted(set(species_list) - species_with_md5)
+            if missing_md5:
+                raise ValueError(
+                    f"No md5_toplevel checksums in core database {db_uri.database} "
+                    f"for: {', '.join(missing_md5)}"
+                )
+
             result = {}
             for species_id, name, code, value in data:
                 if species_id not in result:
